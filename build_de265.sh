@@ -47,6 +47,10 @@ cd libde265
 #fi
 
 for abi in ${ABI_LIST}; do
+  case ${abi} in
+    x86|x86_64) SIMD_FLAGS="-DENABLE_SIMD=ON -DENABLE_AVX2=OFF -DENABLE_AVX512=OFF" ;;
+    *) SIMD_FLAGS="-DENABLE_SIMD=OFF" ;;
+  esac
   rm -rf "build-${abi}"
   mkdir "build-${abi}"
   cd "build-${abi}"
@@ -63,7 +67,7 @@ for abi in ${ABI_LIST}; do
     -DENABLE_TESTDATA=0 \
     -DENABLE_TESTS=0 \
     -DENABLE_TOOLS=0 \
-    -DENABLE_SIMD=OFF \
+    ${SIMD_FLAGS} \
     -DCMAKE_ANDROID_STL_TYPE=c++_shared \
     -DANDROID_ABI=${abi}
   ninja
