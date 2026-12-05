@@ -30,6 +30,7 @@
 #include "JniException.h"
 #include "Support.h"
 #include "SizeScaler.h"
+#include "avif/avif.h"
 
 bool checkDecodePreconditions(JNIEnv *env, jint javaColorspace, PreferredColorConfig *config,
                               jint javaScaleMode, ScaleMode *scaleMode) {
@@ -78,3 +79,8 @@ bool checkDecodePreconditions(JNIEnv *env, jint javaColorspace, PreferredColorCo
   *config = preferredColorConfig;
   return true;
 }
+#define LIBAVIF_STR_(x) #x
+#define LIBAVIF_STR(x) LIBAVIF_STR_(x)
+
+extern "C" __attribute__((used, retain)) const char kLibavifVersion[] =
+    LIBAVIF_STR(AVIF_VERSION_MAJOR) "." LIBAVIF_STR(AVIF_VERSION_MINOR) "." LIBAVIF_STR(AVIF_VERSION_PATCH);
