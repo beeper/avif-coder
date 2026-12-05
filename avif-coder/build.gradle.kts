@@ -50,11 +50,7 @@ mavenPublishing {
         )
     )
 
-    if (System.getenv("PUBLISH_STATE") == "Release") {
-        coordinates("io.github.awxkee", "avif-coder", System.getenv("VERSION_NAME") ?: "0.0.10")
-    } else {
-        coordinates("io.github.awxkee", "avif-coder", "0.0.10")
-    }
+    coordinates("com.beeper", "avif-coder", "2.2.1-1")
 
     pom {
         name.set("AVIF Coder")
@@ -85,6 +81,19 @@ mavenPublishing {
             url.set("https://github.com/awxkee/avif-coder")
             connection.set("scm:git:git@github.com:awxkee/avif-coder.git")
             developerConnection.set("scm:git:ssh://git@github.com/awxkee/avif-coder.git")
+        }
+    }
+}
+
+publishing {
+    repositories {
+        maven {
+            name = "GitHubPackages"
+            url = uri("https://maven.pkg.github.com/beeper/avif-coder")
+            credentials {
+                username = System.getenv("GITHUB_USERNAME") ?: providers.gradleProperty("githubUsername").orNull
+                password = System.getenv("GITHUB_TOKEN") ?: providers.gradleProperty("githubPassword").orNull
+            }
         }
     }
 }

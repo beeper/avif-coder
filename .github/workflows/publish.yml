@@ -1,0 +1,33 @@
+name: Publish
+
+on:
+  push:
+    tags:
+      - 'avif-coder-*'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Check the tag matches the version
+        run: |
+          version=$(sed -n 's/^ *coordinates("com.beeper", "avif-coder", "\(.*\)")$/\1/p' avif-coder/build.gradle.kts)
+          test "$GITHUB_REF_NAME" = "avif-coder-$version"
+      - name: Install the SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" "ndk;28.2.13676358" "platforms;android-36"
+      - name: Publish
+        env:
+          GITHUB_USERNAME: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew --no-daemon :avif-coder:publishAllPublicationsToGitHubPackagesRepository
