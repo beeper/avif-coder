@@ -1,0 +1,170 @@
+name: android release
+
+on:
+  push:
+    tags:
+      - 'android-*'
+  pull_request:
+    paths:
+      - '.github/workflows/android-release.yml'
+      - 'avif-coder/**'
+      - 'avifpixart/**'
+      - 'build_dav1d.sh'
+      - 'build_yuv.sh'
+      - 'gradle.properties'
+  workflow_dispatch:
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build${{ startsWith(github.ref, 'refs/tags/') && ' and publish' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      packages: write
+    env:
+      NDK_VERSION: '28.2.13676358'
+      CMAKE_VERSION: '3.22.1'
+      RUST_TOOLCHAIN: nightly-2026-11-13
+      AAR: avif-coder/build/outputs/aar/avif-coder-release.aar
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: read the version
+        run: |
+          version=$(sed -n 's/^beeperVersion=//p' gradle.properties)
+          [ -n "$version" ] || { echo "::error::No beeperVersion in gradle.properties"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "android-$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match beeperVersion $version (expected android-$version)"
+            exit 1
+          fi
+
+      # Published versions are immutable, so a release for one would carry an AAR that differs from the package.
+      - name: check the version isn't published yet
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' -u "$GITHUB_ACTOR:$GITHUB_TOKEN" \
+            "https://maven.pkg.github.com/$GITHUB_REPOSITORY/com/beeper/avif-coder/$VERSION/avif-coder-$VERSION.pom")
+          case "$status" in
+            404) ;;
+            2??|3??) echo "::error::com.beeper:avif-coder:$VERSION is already published"; exit 1 ;;
+            *) echo "::error::Checking the package registry returned HTTP $status"; exit 1 ;;
+          esac
+
+      - name: set up jdk 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends meson ninja-build nasm yasm
+
+      - name: install the android ndk and cmake
+        run: |
+          sdkmanager=$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager
+          yes | "$sdkmanager" --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: install the pinned rust nightly
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rust-src \
+            --target aarch64-linux-android --target x86_64-linux-android \
+            --target armv7-linux-androideabi --target i686-linux-android
+
+      # The checked-in cargo config points at the upstream author's machine.
+      - name: point cargo at the ndk linkers
+        run: |
+          bin=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+          {
+            for pair in aarch64-linux-android:aarch64-linux-android21 x86_64-linux-android:x86_64-linux-android21 \
+                        armv7-linux-androideabi:armv7a-linux-androideabi21 i686-linux-android:i686-linux-android21; do
+              echo "[target.${pair%%:*}]"
+              echo "linker = \"$bin/${pair##*:}-clang\""
+              echo "ar = \"$bin/llvm-ar\""
+            done
+          } > avifpixart/.cargo/config.toml
+
+      - name: build the rust codecs
+        run: bash avifpixart/build.sh
+
+      - name: check the checked-in dav1d is the version the script builds
+        run: |
+          want=$(sed -n 's/^DAV1D_VERSION=//p' build_dav1d.sh)
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            got=$(strings avif-coder/src/main/cpp/lib/$abi/libdav1d.so | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[0-9a-f]+$' | sort -u)
+            case "$got" in
+              "$want"-*) ;;
+              *) echo "::error::$abi libdav1d.so is '$got', build_dav1d.sh builds $want"; exit 1 ;;
+            esac
+          done
+
+      # Publishing is a separate step, so the token never reaches the build.
+      - name: build the aar
+        run: ./gradlew :avif-coder:assembleRelease
+
+      - name: check the shared libraries are 16 KB aligned
+        run: |
+          dir=$(mktemp -d)
+          unzip -q "$AAR" 'jni/*' -d "$dir"
+          readelf=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf
+          status=0
+          shopt -s failglob
+          for so in "$dir"/jni/*/*.so; do
+            for align in $("$readelf" -lW "$so" | awk '$1 == "LOAD" { print $NF }'); do
+              if [ $((align)) -lt $((0x4000)) ]; then
+                echo "::error::${so#"$dir"/jni/} has a LOAD segment aligned to $align"
+                status=1
+              fi
+            done
+          done
+          exit $status
+
+      - name: show the bundled dav1d version
+        run: |
+          dir=$(mktemp -d)
+          unzip -q "$AAR" 'jni/arm64-v8a/*' -d "$dir"
+          strings "$dir"/jni/arm64-v8a/libdav1d.so | grep -xE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[0-9a-f]+' | sort -u
+
+      - name: upload the aar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: avif-coder-${{ env.VERSION }}
+          path: ${{ env.AAR }}
+          if-no-files-found: error
+
+      - name: create the github release
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp "$AAR" "avif-coder-$VERSION.aar"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "avif-coder-$VERSION.aar" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "avif-coder-$VERSION.aar" \
+              --title "Android $VERSION" \
+              --notes "Published as \`com.beeper:avif-coder:$VERSION\` to this repository's GitHub Packages registry." \
+              --verify-tag
+          fi
+
+      - name: publish to github packages
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew publishAllPublicationsToGitHubPackagesRepository

@@ -26,7 +26,6 @@
 @file:Suppress("UnstableApiUsage")
 
 import com.vanniktech.maven.publish.AndroidMultiVariantLibrary
-import com.vanniktech.maven.publish.DeploymentValidation
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.SourcesJar
 
@@ -39,16 +38,6 @@ plugins {
 }
 
 mavenPublishing {
-    if (System.getenv("PUBLISH_STATE") == "Release") {
-        publishToMavenCentral(
-            automaticRelease = true,
-            validateDeployment = DeploymentValidation.VALIDATED
-        )
-        signAllPublications()
-    }
-}
-
-mavenPublishing {
     configure(
         AndroidMultiVariantLibrary(
             JavadocJar.Javadoc(),
@@ -56,11 +45,7 @@ mavenPublishing {
         )
     )
 
-    if (System.getenv("PUBLISH_STATE") == "Release") {
-        coordinates("io.github.awxkee", "avif-coder", System.getenv("VERSION_NAME") ?: "0.0.10")
-    } else {
-        coordinates("io.github.awxkee", "avif-coder", "0.0.10")
-    }
+    coordinates("com.beeper", "avif-coder", providers.gradleProperty("beeperVersion").get())
 
     pom {
         name.set("AVIF Coder")
@@ -91,6 +76,19 @@ mavenPublishing {
             url.set("https://github.com/awxkee/avif-coder")
             connection.set("scm:git:git@github.com:awxkee/avif-coder.git")
             developerConnection.set("scm:git:ssh://git@github.com/awxkee/avif-coder.git")
+        }
+    }
+}
+
+publishing {
+    repositories {
+        maven {
+            name = "GitHubPackages"
+            url = uri("https://maven.pkg.github.com/beeper/avif-coder")
+            credentials {
+                username = System.getenv("GITHUB_ACTOR")
+                password = System.getenv("GITHUB_TOKEN")
+            }
         }
     }
 }

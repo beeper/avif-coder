@@ -27,7 +27,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 REPO_DIR="$PWD"
-DAV1D_VERSION=1.5.3
+DAV1D_VERSION=1.5.5
 NDK_PATH="${NDK_PATH:-${ANDROID_HOME:-$HOME/Library/Android/sdk}/ndk/28.2.13676358}"
 export NDK_PATH
 DAV1D_SOURCE_DIR="${DAV1D_SOURCE_DIR:-$REPO_DIR/dav1d}"

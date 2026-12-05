@@ -30,21 +30,22 @@
 
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+TOOLCHAIN="${RUST_TOOLCHAIN:-nightly}"
 
-rustup +nightly target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi i686-linux-android
+rustup +"$TOOLCHAIN" target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi i686-linux-android
 
 # Keep unwinding, but omit automatic panic backtraces, caller locations and detailed derived
 # Debug output. Rebuilding std applies the same size reductions to its panic paths.
 SIZE_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -Z location-detail=none -Z fmt-debug=shallow"
 STD_BUILD_FLAGS=(-Z build-std=std -Z build-std-features=panic-unwind)
 
-RUSTFLAGS="$SIZE_RUSTFLAGS -C target-feature=+neon -C opt-level=3" cargo +nightly build "${STD_BUILD_FLAGS[@]}" --locked --target aarch64-linux-android --features rdm,i8mm,sve,logging --release --manifest-path Cargo.toml
+RUSTFLAGS="$SIZE_RUSTFLAGS -C target-feature=+neon -C opt-level=3" cargo +"$TOOLCHAIN" build "${STD_BUILD_FLAGS[@]}" --locked --target aarch64-linux-android --features rdm,i8mm,sve,logging --release --manifest-path Cargo.toml
 
-RUSTFLAGS="$SIZE_RUSTFLAGS -C opt-level=z" cargo +nightly build "${STD_BUILD_FLAGS[@]}" --locked --no-default-features --target x86_64-linux-android --release --manifest-path Cargo.toml
+RUSTFLAGS="$SIZE_RUSTFLAGS -C opt-level=z" cargo +"$TOOLCHAIN" build "${STD_BUILD_FLAGS[@]}" --locked --no-default-features --target x86_64-linux-android --release --manifest-path Cargo.toml
 
-RUSTFLAGS="$SIZE_RUSTFLAGS -C opt-level=z" cargo +nightly build "${STD_BUILD_FLAGS[@]}" --locked --no-default-features --target armv7-linux-androideabi --release --manifest-path Cargo.toml
+RUSTFLAGS="$SIZE_RUSTFLAGS -C opt-level=z" cargo +"$TOOLCHAIN" build "${STD_BUILD_FLAGS[@]}" --locked --no-default-features --target armv7-linux-androideabi --release --manifest-path Cargo.toml
 
-RUSTFLAGS="$SIZE_RUSTFLAGS -C opt-level=z" cargo +nightly build "${STD_BUILD_FLAGS[@]}" --locked --target i686-linux-android --release --manifest-path Cargo.toml
+RUSTFLAGS="$SIZE_RUSTFLAGS -C opt-level=z" cargo +"$TOOLCHAIN" build "${STD_BUILD_FLAGS[@]}" --locked --target i686-linux-android --release --manifest-path Cargo.toml
 
 cp include/avifweaver.h ../avif-coder/src/main/cpp/avifweaver.h
 
