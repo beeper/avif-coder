@@ -50,7 +50,7 @@ mavenPublishing {
         )
     )
 
-    coordinates("com.beeper", "avif-coder", "2.2.1-1")
+    coordinates("com.beeper", "avif-coder", "2.2.1-2")
 
     pom {
         name.set("AVIF Coder")
