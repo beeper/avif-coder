@@ -32,7 +32,7 @@ export NDK=$NDK_PATH
 
 destination_directory=libde265
 if [ ! -d "$destination_directory" ]; then
-    git clone https://github.com/strukturag/libde265 -b v1.0.16
+    git clone https://github.com/strukturag/libde265 -b v1.1.3
 else
     echo "Destination directory '$destination_directory' already exists. Cloning skipped."
 fi
@@ -47,6 +47,10 @@ cd libde265
 #fi
 
 for abi in ${ABI_LIST}; do
+  case ${abi} in
+    x86|x86_64) SIMD_FLAGS="-DENABLE_SIMD=ON -DENABLE_AVX2=OFF -DENABLE_AVX512=OFF" ;;
+    *) SIMD_FLAGS="-DENABLE_SIMD=OFF" ;;
+  esac
   rm -rf "build-${abi}"
   mkdir "build-${abi}"
   cd "build-${abi}"
@@ -63,7 +67,7 @@ for abi in ${ABI_LIST}; do
     -DENABLE_TESTDATA=0 \
     -DENABLE_TESTS=0 \
     -DENABLE_TOOLS=0 \
-    -DDISABLE_SSE=1 \
+    ${SIMD_FLAGS} \
     -DCMAKE_ANDROID_STL_TYPE=c++_shared \
     -DANDROID_ABI=${abi}
   ninja
