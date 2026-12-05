@@ -25,7 +25,7 @@ jobs:
       - name: Install the SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" "ndk;28.2.13676358" "platforms;android-36"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" "ndk;26.1.10909125" "platforms;android-36"
       - name: Publish
         env:
           GITHUB_USERNAME: ${{ github.actor }}
