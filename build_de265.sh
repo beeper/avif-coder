@@ -32,7 +32,7 @@ export NDK=$NDK_PATH
 
 destination_directory=libde265
 if [ ! -d "$destination_directory" ]; then
-    git clone https://github.com/strukturag/libde265 -b v1.0.16
+    git clone https://github.com/strukturag/libde265 -b v1.1.3
 else
     echo "Destination directory '$destination_directory' already exists. Cloning skipped."
 fi
@@ -63,7 +63,7 @@ for abi in ${ABI_LIST}; do
     -DENABLE_TESTDATA=0 \
     -DENABLE_TESTS=0 \
     -DENABLE_TOOLS=0 \
-    -DDISABLE_SSE=1 \
+    -DENABLE_SIMD=OFF \
     -DCMAKE_ANDROID_STL_TYPE=c++_shared \
     -DANDROID_ABI=${abi}
   ninja
